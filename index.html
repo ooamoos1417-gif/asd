@@ -1,0 +1,214 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
+import DashboardLayout from "../components/layout/DashboardLayout.jsx";
+import Card from "../components/ui/Card.jsx";
+import Button from "../components/ui/Button.jsx";
+import EmptyState from "../components/ui/EmptyState.jsx";
+import { usePortfolio } from "../context/PortfolioContext.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { getCriterion } from "../lib/criteria.js";
+import {
+  getTrialStatus,
+  getEvidenceAccess,
+  SUBSCRIBE_BUTTON_LABEL,
+  TRIAL_EXPIRED_MESSAGE,
+} from "../lib/subscription.js";
+
+const MAX_SIZE_MB = 20;
+
+function iconFor(type = "", name = "") {
+  const t = `${type} ${name}`.toLowerCase();
+  if (t.includes("pdf")) return "📕";
+  if (t.includes("image") || /\.(png|jpe?g|gif|webp)$/i.test(t)) return "🖼️";
+  return "📄";
+}
+
+function formatSize(bytes) {
+  if (!bytes) return "";
+  const units = ["بايت", "كيلوبايت", "ميجابايت"];
+  let i = 0;
+  let size = bytes;
+  while (size >= 1024 && i < units.length - 1) {
+    size /= 1024;
+    i++;
+  }
+  return `${size.toFixed(1)} ${units[i]}`;
+}
+
+export default function CriterionDetail() {
+  const { criterionId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const criterion = getCriterion(criterionId);
+  const { user } = useAuth();
+  const { files, criteriaEvidence, getCriterionEvidence, addCriterionEvidence, deleteCriterionEvidence } = usePortfolio();
+  const evidence = getCriterionEvidence(criterionId);
+
+  const trial = getTrialStatus(user);
+  const totalEvidence = files.length + criteriaEvidence.length;
+  const access = getEvidenceAccess(trial, totalEvidence);
+  const isLocked = !access.canAccess;
+
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef(null);
+
+  // فتح منتقي الملفات تلقائيًا عند القدوم من زر "رفع شاهد" (فقط إذا كان الرفع متاحًا)
+  useEffect(() => {
+    if (location.state?.autoOpen && criterion && access.canUpload) {
+      inputRef.current?.click();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [criterion?.id]);
+
+  if (!criterion) {
+    return (
+      <DashboardLayout title="بند غير موجود">
+        <EmptyState
+          icon="⚠️"
+          title="لم يتم العثور على هذا البند"
+          description="قد يكون الرابط غير صحيح."
+          action={
+            <button onClick={() => navigate("/portfolio")} className="btn-primary">
+              العودة إلى ملف إنجازي
+            </button>
+          }
+        />
+      </DashboardLayout>
+    );
+  }
+
+  function processFiles(fileList) {
+    const list = Array.from(fileList);
+    if (!list.length) return;
+    const accepted = [];
+    let remaining = access.remaining;
+    for (const file of list) {
+      const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      const isImage = file.type.startsWith("image/");
+      if (!isPdf && !isImage) {
+        alert(`الملف "${file.name}" ليس صورة أو PDF`);
+        continue;
+      }
+      if (remaining <= 0) {
+        alert("وصلت للحد الأقصى (5) لعدد الشواهد أثناء التجربة المجانية. اشترك الآن للاستمرار.");
+        break;
+      }
+      if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+        alert(`الملف "${file.name}" أكبر من ${MAX_SIZE_MB} ميجابايت`);
+        continue;
+      }
+      accepted.push({ name: file.name, size: file.size, type: file.type });
+      remaining--;
+    }
+    if (accepted.length) addCriterionEvidence(criterionId, accepted);
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragging(false);
+    processFiles(e.dataTransfer.files);
+  }
+
+  return (
+    <DashboardLayout title={criterion.title}>
+      <Link to="/portfolio" className="mb-5 inline-flex items-center gap-1.5 text-sm font-bold text-primary-600 hover:text-gold-600">
+        → العودة إلى ملف إنجازي
+      </Link>
+
+      {isLocked && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl2 bg-primary-900 px-5 py-4 text-white">
+          <p className="text-sm font-bold leading-6">{TRIAL_EXPIRED_MESSAGE}</p>
+          <Button as={Link} to="/pricing" variant="gold">{SUBSCRIBE_BUTTON_LABEL}</Button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-extrabold text-primary-900">{criterion.title}</h2>
+          <p className="mt-1 text-sm text-primary-500">ارفع صورًا أو ملفات PDF كشواهد على هذا البند تحديدًا.</p>
+        </div>
+        <span className="badge-gold text-sm">
+          📎 {evidence.length} {evidence.length === 1 ? "شاهد" : "شواهد"} مرفوعة
+        </span>
+      </div>
+
+      <Card className="mt-6 p-6">
+        {!access.canUpload && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gold-50 px-4 py-3 text-sm">
+            <span className="font-bold text-gold-700">
+              {trial.expired ? "انتهت التجربة المجانية" : "وصلت للحد الأقصى (5 شواهد) للتجربة المجانية"}
+            </span>
+            <Link to="/pricing" className="font-bold text-primary-700 underline">{SUBSCRIBE_BUTTON_LABEL}</Link>
+          </div>
+        )}
+
+        <div
+          onDragOver={(e) => { if (access.canUpload) { e.preventDefault(); setDragging(true); } }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { if (access.canUpload) handleDrop(e); else e.preventDefault(); }}
+          onClick={() => access.canUpload && inputRef.current?.click()}
+          className={`flex flex-col items-center gap-2 rounded-xl2 border-2 border-dashed px-4 py-10 text-center transition-colors ${
+            !access.canUpload
+              ? "cursor-not-allowed border-primary-100 bg-primary-50/20 opacity-60"
+              : `cursor-pointer ${dragging ? "border-primary-500 bg-primary-50" : "border-primary-200 bg-primary-50/40"}`
+          }`}
+        >
+          <span className="text-3xl">⬆️</span>
+          <p className="text-sm font-bold text-primary-700">
+            {!access.canUpload ? (
+              "الرفع متوقف حاليًا"
+            ) : (
+              <>اسحب الملفات هنا أو <span className="text-gold-600 underline">اختر من جهازك</span></>
+            )}
+          </p>
+          <p className="text-xs text-primary-400">صور أو PDF فقط — حتى {MAX_SIZE_MB} ميجابايت للملف</p>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            hidden
+            disabled={!access.canUpload}
+            accept="application/pdf,image/*"
+            onChange={(e) => {
+              processFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </div>
+
+        <div className="mt-6">
+          {evidence.length === 0 ? (
+            <EmptyState icon="📂" title="لا توجد شواهد مرفوعة لهذا البند بعد" />
+          ) : (
+            <ul className="space-y-3">
+              {evidence.map((f) => (
+                <li key={f.id} className={`flex items-center gap-3 rounded-xl border border-primary-100 p-3 ${isLocked ? "opacity-60" : ""}`}>
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-primary-50 text-lg">
+                    {isLocked ? "🔒" : iconFor(f.type, f.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-primary-900">{f.name}</p>
+                    <p className="text-xs text-primary-500">
+                      {isLocked
+                        ? "مقفل — اشترك للوصول الكامل"
+                        : <>{formatSize(f.size)} · {new Date(f.uploadedAt).toLocaleDateString("ar-EG")}</>}
+                    </p>
+                  </div>
+                  {!isLocked && (
+                    <button
+                      onClick={() => deleteCriterionEvidence(f.id)}
+                      className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-red-500 hover:bg-red-50"
+                      title="حذف"
+                    >
+                      🗑️
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Card>
+    </DashboardLayout>
+  );
+}

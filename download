@@ -1,0 +1,106 @@
+import React from "react";
+import { Link, useNavigate } from "react-router-dom";
+import PublicNavbar from "../components/layout/PublicNavbar.jsx";
+import PublicFooter from "../components/layout/PublicFooter.jsx";
+import Card from "../components/ui/Card.jsx";
+import Button from "../components/ui/Button.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import {
+  getTrialStatus,
+  SUBSCRIPTION_PRICE,
+  SUBSCRIPTION_PERIOD_LABEL,
+  SUBSCRIBE_BUTTON_LABEL,
+  TRIAL_HOURS,
+  TRIAL_MAX_EVIDENCE,
+} from "../lib/subscription.js";
+
+export default function Pricing() {
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const trial = getTrialStatus(user);
+
+  function handleSubscribe() {
+    navigate(isAuthenticated ? "/bank-transfer" : "/signup");
+  }
+
+  return (
+    <div className="min-h-screen bg-white">
+      <PublicNavbar />
+
+      <section className="container-app py-16 text-center">
+        <span className="badge-gold">خطة واحدة بسيطة</span>
+        <h1 className="mt-4 text-3xl font-extrabold text-primary-900 md:text-4xl">
+          جرّبها {TRIAL_HOURS} ساعة مجانًا، ثم استمر بسعر واحد فقط
+        </h1>
+        <p className="mx-auto mt-3 max-w-lg text-primary-600">
+          لا خطط معقّدة ولا مستويات متعددة — تجربة مجانية كاملة، وبعدها اشتراك سنوي ثابت بلا مفاجآت.
+        </p>
+      </section>
+
+      <section className="container-app pb-20">
+        <div className="mx-auto max-w-md">
+          <Card className="relative flex flex-col gap-6 border-2 border-primary-600 p-8 shadow-soft">
+            <span className="badge-gold absolute -top-3 right-8">الخطة الوحيدة</span>
+
+            <div>
+              <h3 className="text-lg font-extrabold text-primary-900">الاشتراك السنوي</h3>
+              <p className="mt-1 text-sm text-primary-500">وصول كامل لملف إنجازك بلا حدود</p>
+            </div>
+
+            <div className="flex items-baseline gap-2">
+              <span className="font-display text-5xl font-extrabold text-primary-800">{SUBSCRIPTION_PRICE}</span>
+              <span className="text-sm text-primary-500">ريال سعودي / {SUBSCRIPTION_PERIOD_LABEL}</span>
+            </div>
+
+            <ul className="flex flex-col gap-2.5 text-sm text-primary-700">
+              <li className="flex items-start gap-2"><span className="text-gold-600">✓</span> {TRIAL_HOURS} ساعة تجربة مجانية عند التسجيل</li>
+              <li className="flex items-start gap-2"><span className="text-gold-600">✓</span> رفع شواهد غير محدود بعد الاشتراك</li>
+              <li className="flex items-start gap-2"><span className="text-gold-600">✓</span> وصول كامل لجميع الملفات المحفوظة</li>
+              <li className="flex items-start gap-2"><span className="text-gold-600">✓</span> كل القوالب وميزات المعاينة والتصدير</li>
+              <li className="flex items-start gap-2"><span className="text-gold-600">✓</span> إلغاء في أي وقت</li>
+            </ul>
+
+            {trial.subscribed ? (
+              <Button variant="outline" disabled>
+                أنت مشترك حاليًا ✓
+              </Button>
+            ) : (
+              <Button variant="gold" className="text-base" onClick={handleSubscribe}>
+                {SUBSCRIBE_BUTTON_LABEL}
+              </Button>
+            )}
+
+            {isAuthenticated && !trial.subscribed && (
+              <p className="text-center text-xs text-primary-400">
+                {trial.expired
+                  ? "انتهت فترة تجربتك المجانية."
+                  : `تجربتك المجانية لا تزال فعّالة (متبقٍ ${trial.hoursLeft} ساعة) — يمكنك رفع حتى ${TRIAL_MAX_EVIDENCE} شواهد خلالها.`}
+              </p>
+            )}
+          </Card>
+        </div>
+
+        <p className="mt-8 text-center text-sm text-primary-500">
+          {isAuthenticated ? (
+            <>
+              يمكنك إدارة اشتراكك لاحقًا من{" "}
+              <Link to="/settings" className="font-bold text-primary-700 hover:text-gold-600">
+                الإعدادات
+              </Link>
+              .
+            </>
+          ) : (
+            <>
+              لديك حساب بالفعل؟{" "}
+              <Link to="/login" className="font-bold text-primary-700 hover:text-gold-600">
+                سجّل دخولك
+              </Link>
+            </>
+          )}
+        </p>
+      </section>
+
+      <PublicFooter />
+    </div>
+  );
+}
